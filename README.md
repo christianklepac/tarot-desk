@@ -2,7 +2,7 @@
 
 A personal tarot journal, installable as a phone app (PWA). Set the spread before the draw, name
 the cards by typing or dictating them in one field, see them laid out, dictate your thoughts, and
-browse past readings.
+browse or search past readings. A plain meditation timer sits beside the journal.
 
 Live at https://christianklepac.github.io/tarot-desk/
 
@@ -21,6 +21,10 @@ Live at https://christianklepac.github.io/tarot-desk/
   connection are in localStorage under `td.`, which is shared with the sister apps.
 - **Backend:** `apps-script/td-backend.gs`, a small web app that reads and writes the sheet as its
   owner and checks a secret key. There is no Google sign-in.
+
+- **Meditation timer:** the bell is made in the browser, with no sound files. The end bell is set on
+  the audio clock when the timer starts, because Android slows page timers when the screen is off. A
+  wake lock keeps the screen on. Only the last length is remembered (`td.mins`); sessions are not.
 
 This repo is public. Readings, the sheet's ID and the key must never be committed.
 
