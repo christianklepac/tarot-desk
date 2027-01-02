@@ -26,6 +26,7 @@ button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .refresh{min-height:44px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--bg)}
 .refresh[disabled]{opacity:.55}
+.syncbox{text-align:center;flex:none}.syncbox small{display:block;font-size:12.5px;color:var(--mute);margin-top:3px}.syncbox small:empty{display:none}
 h1{font-size:22px;margin:0 0 2px;line-height:1.25}
 h2{font-size:17px;margin:0 0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
@@ -76,7 +77,15 @@ ol.places li>b{text-align:right}ol.places span{display:block;color:var(--mute);f
 .fixtop{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:start}
 .fixtop button.pic{padding:0;border:0}
 .check{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}.check input{accent-color:var(--act);width:22px;height:22px;min-height:0;flex:none}
+/* meditate: the running timer covers the page and dims itself */
+.minrow{display:grid;grid-template-columns:repeat(4,1fr) 1.4fr;gap:8px}.minrow .chip{padding:8px 0;text-align:center}.minrow input{padding:8px 4px;text-align:center}
+#med{position:fixed;inset:0;z-index:8;background:#000;color:#cfc8e4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:16px;touch-action:manipulation}
+#med[hidden]{display:none}#med>*{transition:opacity 1.2s}#med.dim>*{opacity:.32}
+#med .clock{font-size:clamp(64px,24vw,120px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+#med p{margin:0;max-width:22em;text-align:center;font-size:15px}#med p:empty{display:none}
+#med .btn{background:none;border-color:#5b5470;color:inherit;padding-inline:30px;text-align:center}
 /* journal */
+.find{margin-bottom:16px}.clip.hit{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.entry mark{background:var(--actbg);color:var(--ink);border-radius:3px;font-weight:650}
 .month{font-size:14px;font-weight:700;color:var(--mute);margin:20px 0 8px}.month:first-child{margin-top:0}
 a.entry{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;text-decoration:none;color:inherit;padding:12px;margin-bottom:10px}
 .thumbs{display:grid;grid-template-columns:repeat(3,38px);gap:4px;align-self:center}.thumbs .pic{margin:0;border-radius:4px;font-size:13px;border-width:1px}
@@ -90,7 +99,7 @@ a.entry{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-ite
 .foot{color:var(--mute);font-size:13px;text-align:center;margin-top:24px}
 .foot button{font-size:13px;min-height:44px;padding:3px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg)}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav.tabs div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(2,1fr)}
+nav.tabs div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
 nav.tabs a{display:flex;align-items:center;justify-content:center;min-height:58px;text-decoration:none;color:var(--mute);font-weight:600;font-size:15px}
 nav.tabs a.on{color:var(--act);box-shadow:inset 0 3px 0 var(--act)}
 #toast{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:6;padding:0 16px}
@@ -105,7 +114,7 @@ nav.tabs a.on{color:var(--act);box-shadow:inset 0 3px 0 var(--act)}
 <div class="wrap">
   <header class="top">
     <div class="mark">Tarot Desk<small id="dateline"></small></div>
-    <button class="refresh" id="refresh" type="button">Sync</button>
+    <div class="syncbox"><button class="refresh" id="refresh" type="button">Sync</button><small id="synced"></small></div>
   </header>
   <div id="banner"></div>
   <main id="view"><p class="empty">Loading.</p></main>
@@ -114,9 +123,11 @@ nav.tabs a.on{color:var(--act);box-shadow:inset 0 3px 0 var(--act)}
 <nav class="tabs" aria-label="Views"><div>
   <a href="#today" data-tab="today">Today</a>
   <a href="#journal" data-tab="journal">Journal</a>
+  <a href="#meditate" data-tab="meditate">Meditate</a>
 </div></nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <button id="big" type="button" hidden></button>
+<div id="med" role="dialog" aria-modal="true" aria-label="Meditation timer" hidden><div class="clock" id="medclock" role="timer"></div><p id="medmsg"></p><button type="button" class="btn" id="medend">End</button></div>
 
 <script src="cards.js"></script>
 <script>
@@ -134,7 +145,7 @@ var BUILTIN=[
   {id:"b5",name:"Celtic Cross",n:10,meanings:CELTIC,layout:"celtic"}];
 var MAXTEXT=45000; // a sheet cell holds 50,000 characters
 
-var S={ready:false,readings:[],spreads:[],nicks:[],loadedAt:null,problem:null,busy:false,sending:null,draft:null,edit:null,fix:null,shown:40,confirm:null,setupOpen:false,note:{}};
+var S={ready:false,readings:[],spreads:[],nicks:[],loadedAt:null,problem:null,busy:false,sending:null,draft:null,edit:null,fix:null,shown:40,confirm:null,setupOpen:false,note:{},q:"",med:null};
 
 /* ---------- helpers ---------- */
 function $(id){return document.getElementById(id)}
@@ -321,7 +332,7 @@ async function sync(manual,again){
   S.sending=null;S.busy=false;
   if(fresh)queue().forEach(applyLocal);
   // Never rebuild the page under someone who is typing or dictating.
-  if(typing())paintChrome();else render();
+  if(typing()){paintChrome();if($("found"))$("found").innerHTML=listHTML()}else render();
   if(retry){setTimeout(function(){sync(manual,true)},800);return}
   if(manual&&fresh&&!lost)toast("Up to date");
   if(fresh&&queue().length)setTimeout(function(){sync(false)},300);
@@ -483,7 +494,7 @@ function thumbs(r){
   var m=r.cards.filter(function(c){return !c.clar}),show=m.length>6?m.slice(0,5):m;
   return '<span class="thumbs">'+show.map(function(c){var k=T.byName(c.card);return picHTML(k?{card:k,rev:c.rev}:null,{small:true})}).join("")+(m.length>6?'<span class="more">+'+(m.length-5)+'</span>':"")+'</span>';
 }
-function entryHTML(r){return '<a class="card entry" href="#r/'+esc(encodeURIComponent(r.id))+'">'+thumbs(r)+'<span><b>'+esc(when(r))+'</b><span class="clip">'+esc(title(r))+'</span><span class="clip">'+esc(r.thoughts.slice(0,120))+'</span>'+(r.pending?'<span class="pend">Not synced yet</span>':"")+'</span></a>'}
+function entryHTML(r,clip){return '<a class="card entry" href="#r/'+esc(encodeURIComponent(r.id))+'">'+thumbs(r)+'<span><b>'+esc(when(r))+'</b><span class="clip">'+esc(title(r))+'</span><span class="clip'+(clip===undefined?"":" hit")+'">'+(clip===undefined?esc(r.thoughts.slice(0,120)):clip)+'</span>'+(r.pending?'<span class="pend">Not synced yet</span>':"")+'</span></a>'}
 function viewToday(){
   var d=S.draft,t=today(),done=newest().filter(function(r){return r.date===t}),h="";
   if(d&&d.stage==="cards")return '<h1>'+esc(title(d))+'</h1><p class="small" style="margin:0 0 12px">'+esc(when(d))+'</p>'+formHTML(d);
@@ -492,12 +503,106 @@ function viewToday(){
   if(!d)d=S.draft=newDraft();
   return h+'<h1 style="margin-bottom:10px">Before the draw</h1>'+setHTML(d);
 }
-function viewJournal(){
-  var a=newest(),h="",mo="";if(!a.length)return '<p class="empty">No readings yet. They appear here once you save one on Today.</p>';
-  a.slice(0,S.shown).forEach(function(r){var k=r.date.slice(0,7);if(k!==mo){mo=k;h+='<div class="month">'+(k?MONTHS[+k.slice(5)-1]+" "+k.slice(0,4):"No date")+'</div>'}h+=entryHTML(r)});
-  if(a.length>S.shown)h+='<button type="button" class="btn wide" data-act="more" style="text-align:center">Show older readings</button>';
+/* ---------- search: by card, spread or any word said ---------- */
+function rx(words,whole){return new RegExp("(^|[^a-z0-9])("+words.map(function(w){return w.replace(/'/g,"['\u2018\u2019]").replace(/ /g,"[^a-z0-9]+")}).join("|")+")"+(whole?"(?![a-z0-9])":""),"i")}
+function spoken(r){return [r.thoughts].concat(r.notes.map(function(n){return n.text})).join("\n")}
+// The line of a result: the words around the first match, or the start of the thoughts.
+function clipHTML(r,re){
+  var t=spoken(r).replace(/\s+/g," ").trim(),m=re&&re.exec(t);if(!m)return esc(t.slice(0,120));
+  var at=m.index+m[1].length,from=at>24?t.indexOf(" ",at-24)+1:0;if(from>at)from=at;
+  return (from?"…":"")+esc(t.slice(from,at))+"<mark>"+esc(m[2])+"</mark>"+esc(t.slice(at+m[2].length,at+120));
+}
+function found(q){
+  var all=newest(),p=T.parse(q,{places:blanks(10),nicknames:nickMap()}),want=p.slots.filter(Boolean),out=[];
+  if(want.length&&!p.extra.length&&want.every(function(w){return w.card})){
+    // A card's name finds the readings that drew it first, then the ones that only talk about it.
+    var drawn=all.filter(function(r){return want.every(function(w){return r.cards.some(function(c){return c.card===w.card.name&&(c.rev||!w.rev)})})});
+    var names=want.map(function(w){return T.norm(w.card.name).replace(/^the /,"")}),re=rx(names.concat(want.map(function(w){return w.said})),true);
+    out.push({t:"Drawn in "+drawn.length+" reading"+(drawn.length===1?"":"s"),a:drawn,re:re});
+    if(want.length===1&&!want[0].rev){var talk=all.filter(function(r){return drawn.indexOf(r)<0&&re.test(spoken(r))});if(talk.length)out.push({t:"Mentioned in "+talk.length+(drawn.length?" more":" reading"+(talk.length===1?"":"s")),a:talk,re:re})}
+    if(out.some(function(g){return g.a.length}))return out.filter(function(g){return g.a.length});
+  }
+  var ws=T.norm(q).split(" ").filter(Boolean);if(!ws.length)return [];
+  var each=ws.map(function(w){return rx([w])}),hits=all.filter(function(r){
+    var hay=[r.spread,spoken(r)].concat(r.cards.map(function(c){return c.meaning+" "+c.card+(c.rev?" reversed":"")})).join("\n");
+    return each.every(function(e){return e.test(hay)})});
+  return hits.length?[{t:hits.length+" reading"+(hits.length===1?"":"s"),a:hits,re:rx(ws)}]:[];
+}
+function listHTML(){
+  var h="",mo="",left=S.shown,total=0;
+  if(S.q.trim()){
+    var g=found(S.q);if(!g.length)return '<p class="empty">Nothing found for “'+esc(S.q.trim())+'”.</p>';
+    g.forEach(function(x){total+=x.a.length;if(left>0)h+='<div class="month">'+esc(x.t)+'</div>';x.a.slice(0,Math.max(0,left)).forEach(function(r){h+=entryHTML(r,clipHTML(r,x.re))});left-=x.a.length});
+  }else{
+    var a=newest();total=a.length;
+    a.slice(0,S.shown).forEach(function(r){var k=r.date.slice(0,7);if(k!==mo){mo=k;h+='<div class="month">'+(k?MONTHS[+k.slice(5)-1]+" "+k.slice(0,4):"No date")+'</div>'}h+=entryHTML(r)});
+  }
+  if(total>S.shown)h+='<button type="button" class="btn wide" data-act="more" style="text-align:center">Show older readings</button>';
   return h;
 }
+function viewJournal(){
+  if(!S.readings.length)return '<p class="empty">No readings yet. They appear here once you save one on Today.</p>';
+  return '<input type="search" id="find" class="find" aria-label="Search your readings" placeholder="Search a card, spread or word" autocomplete="off" autocapitalize="none" enterkeyhint="search" value="'+esc(S.q)+'"><div id="found">'+listHTML()+'</div>';
+}
+
+/* ---------- meditation timer ---------- */
+var MINS=[5,10,15,20],MAXMIN=180;
+function viewMeditate(){
+  var m=S.mins;
+  return '<h1 style="margin-bottom:10px">Meditate</h1><section class="card"><div class="l">How many minutes?</div><div class="minrow">'+
+    MINS.map(function(n){return '<button type="button" class="chip" data-act="mins" data-v="'+n+'" aria-pressed="'+(n===m)+'">'+n+'</button>'}).join("")+
+    '<input id="mins" type="number" inputmode="numeric" min="1" max="'+MAXMIN+'" aria-label="Other number of minutes" placeholder="Other" value="'+(MINS.indexOf(m)<0?m||"":"")+'"></div>'+
+    '<button type="button" class="btn main wide" data-act="medstart" style="margin-top:18px">Start</button>'+
+    '<p class="small" style="margin:12px 0 0">A bell sounds at the start and the end. The screen dims and stays on. Check that your media volume is up.</p></section>';
+}
+var AC=null,WAKE=null;
+// A struck bowl: a few high tones over a low one, each fading at its own speed.
+function bell(at){
+  var out=AC.createGain(),list=[];out.gain.value=.5;out.connect(AC.destination);
+  [[264,.5,9],[265.2,.35,9],[716,.3,5.5],[1362,.16,3],[2150,.07,1.6]].forEach(function(p){
+    var o=AC.createOscillator(),g=AC.createGain();o.frequency.value=p[0];
+    g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(p[1],at+.012);g.gain.exponentialRampToValueAtTime(.0001,at+p[2]);
+    o.connect(g);g.connect(out);o.start(at);o.stop(at+p[2]+.05);list.push(o);
+  });
+  return {at:at,stop:function(){list.forEach(function(o){try{o.stop()}catch(e){}});out.disconnect()}};
+}
+function wake(on){
+  if(!on){if(WAKE){WAKE.release().catch(function(){});WAKE=null}return}
+  if(!navigator.wakeLock){medNote();return}
+  navigator.wakeLock.request("screen").then(function(w){if(!S.med||S.med.done){w.release();return}WAKE=w;medNote()}).catch(function(){if(!document.hidden)medNote(true)});
+}
+function medNote(bad){var m=S.med;if(!m||m.done||!AC)return;$("medmsg").textContent=bad||!navigator.wakeLock?"This phone may turn the screen off. If it does, the bell can come late.":""}
+function medLight(){var b=$("med");b.classList.remove("dim");clearTimeout(medLight.t);medLight.t=setTimeout(function(){if(S.med&&!S.med.done)b.classList.add("dim")},5000)}
+function medPaint(){
+  var m=S.med;if(!m||m.done)return;var left=Math.ceil((m.end-Date.now())/1000);
+  if(left>0){$("medclock").textContent=Math.floor(left/60)+":"+pad(left%60);return}
+  m.done=true;clearInterval(m.tick);
+  // The end bell was set when the timer started. If the phone paused the sound meanwhile, ring it now.
+  if(AC&&(AC.state!=="running"||AC.currentTime<m.bell.at-.5)){m.bell.stop();AC.resume().then(function(){if(S.med===m)m.bell=bell(AC.currentTime+.05)}).catch(function(){})}
+  wake(false);$("med").classList.remove("dim");$("medclock").textContent="0:00";$("medmsg").textContent="Your time is up.";$("medend").textContent="Done";
+}
+function medStart(){
+  var n=S.mins;if(!n){toast("Choose how many minutes",true);$("mins").focus();return}
+  if(document.activeElement)document.activeElement.blur();
+  store("mins",n);
+  var m=S.med={end:Date.now()+n*60000,done:false};
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume().catch(function(){});m.first=bell(AC.currentTime+.05);m.bell=bell(AC.currentTime+.05+n*60)}catch(e){AC=null}
+  m.tick=setInterval(medPaint,250);
+  $("med").hidden=false;$("medend").textContent="End";$("medmsg").textContent=AC?"":"This browser can't play the bell.";medPaint();medLight();wake(true);$("medend").focus({preventScroll:true});
+  history.pushState({med:1},""); // so the phone's Back button ends it
+}
+function medStop(){
+  var m=S.med;if(!m)return;S.med=null;clearInterval(m.tick);clearTimeout(medLight.t);wake(false);
+  // Leaving early silences the bells. After the end, the last one fades by itself.
+  if(AC&&!m.done){if(m.first)m.first.stop();if(m.bell)m.bell.stop()}
+  $("med").hidden=true;$("med").classList.remove("dim");if(waiting)reload();
+}
+// While the page is dimmed, the first tap only lights it up, so a stray touch doesn't end the session.
+$("med").addEventListener("click",function(ev){
+  var lit=!$("med").classList.contains("dim");if(!S.med)return;
+  if(!S.med.done)medLight();
+  if(lit&&ev.target.id==="medend"&&!S.med.leaving){S.med.leaving=true;history.back()}
+});
 function viewReading(id){
   var r=by(S.readings,id),h='<button type="button" class="back" data-act="tojournal">‹ Journal</button>';
   if(!r)return h+'<p class="empty">That reading isn\'t in the journal.</p>';
@@ -520,7 +625,7 @@ function viewLibrary(){
 }
 
 /* ---------- router and render ---------- */
-function route(){var h=location.hash.replace(/^#/,"");if(/^r\//.test(h))return "r";return h==="journal"||h==="library"?h:"today"}
+function route(){var h=location.hash.replace(/^#/,"");if(/^r\//.test(h))return "r";return h==="journal"||h==="library"||h==="meditate"?h:"today"}
 function rid(){try{return decodeURIComponent(location.hash.slice(3))}catch(e){return ""}}
 function setupHTML(){
   var on=backendOn();
@@ -529,11 +634,13 @@ function setupHTML(){
     '<label class="l" for="s_key">Key</label><input id="s_key" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(on?BACK.key:"")+'">'+
     '<div class="actions"><button class="btn main" type="submit">Save</button><button class="btn ghost" type="button" data-act="setupclose">Close</button></div></form></div>';
 }
+function syncedAt(){var d=new Date(S.loadedAt);return iso(d)===today()?fmtT(hhmm(d)):MON[d.getMonth()]+" "+d.getDate()}
 function paintChrome(){
-  var r=route(),tab=r==="r"||r==="journal"?"journal":"today";
+  var r=route(),tab=r==="r"||r==="journal"?"journal":r==="meditate"?r:"today";
   Array.prototype.forEach.call(document.querySelectorAll("nav.tabs a"),function(a){var on=a.getAttribute("data-tab")===tab;a.classList.toggle("on",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
   var b=$("refresh"),q=queue().length,d=now();b.disabled=S.busy;b.textContent=S.busy?"Syncing":q?"Sync ("+q+")":"Sync";
   $("dateline").textContent=DAYS[d.getDay()]+", "+MON[d.getMonth()]+" "+d.getDate();
+  $("synced").textContent=!backendOn()?"":q?"Not all uploaded":S.loadedAt?"Synced "+syncedAt():"";
   if(S.setupOpen){if(!$("setupform"))$("banner").innerHTML=setupHTML();return}
   var h="";
   if(!backendOn())h='<div class="banner"><b>Not connected to your sheet yet.</b>'+(q?q+" change"+(q===1?" is":"s are")+" saved on this device only. ":"Readings stay on this device until you connect. ")+'<div class="actions" style="margin-top:8px"><button type="button" class="btn" data-act="setup">Set up the connection</button></div></div>';
@@ -545,7 +652,7 @@ function render(){
   if(!S.ready)return;
   var r=route(),v=$("view"),a=document.activeElement,fid=a&&v.contains(a)?a.id:"",sel=null;
   if(fid){try{sel=[a.selectionStart,a.selectionEnd]}catch(e){}}
-  v.innerHTML=r==="journal"?viewJournal():r==="r"?viewReading(rid()):r==="library"?viewLibrary():viewToday();
+  v.innerHTML=r==="journal"?viewJournal():r==="r"?viewReading(rid()):r==="library"?viewLibrary():r==="meditate"?viewMeditate():viewToday();
   Array.prototype.forEach.call(v.querySelectorAll("textarea"),grow);
   if(fid&&$(fid)){$(fid).focus({preventScroll:true});if(sel&&sel[0]!==null){try{$(fid).setSelectionRange(sel[0],sel[1])}catch(e){}}}
   paintChrome();
@@ -557,15 +664,17 @@ function showBig(id,rev){
   var c=T.byId[id];if(!c)return;var b=$("big");b.innerHTML='<img src="'+DECK+c.id+'.webp" alt="" class="'+(rev?"rev":"")+'"><span>'+esc(c.name+(rev?", reversed":""))+'</span>';b.hidden=false;b.focus();
   history.pushState({big:1},""); // so the phone's Back button closes the picture
 }
-window.addEventListener("popstate",function(){$("big").hidden=true});
+window.addEventListener("popstate",function(){$("big").hidden=true;medStop()});
 $("big").addEventListener("click",function(){history.back()});
-document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&!$("big").hidden)history.back()});
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&(!$("big").hidden||S.med))history.back()});
 
 /* ---------- events ---------- */
 document.addEventListener("input",function(ev){
   var e=ev.target,id=e.id,v=e.value,d=cur();grow(e);
   if(id==="fixq"){if(S.fix&&d){S.fix.q=v;var k=S.fix.key;$("fixs").innerHTML=sugHTML(k.charAt(0)==="p"?read(d).slots[+k.slice(1)]:null)}return}
   if(id==="later"){S.note={id:rid(),text:v};store("note",S.note);return}
+  if(id==="find"){S.q=v;S.shown=40;$("found").innerHTML=listHTML();return}
+  if(id==="mins"){var mn=Math.round(+v);S.mins=mn>0?Math.min(MAXMIN,mn):null;Array.prototype.forEach.call(document.querySelectorAll('[data-act="mins"]'),function(b){b.setAttribute("aria-pressed",+b.getAttribute("data-v")===S.mins)});return}
   if(!d)return;
   if(id==="drawn"){d.text=v;S.fix=null;relay(d)}
   else if(id==="thoughts")d.thoughts=v;
@@ -591,7 +700,7 @@ document.addEventListener("keydown",function(ev){
   if(ev.key!=="Enter")return;
   if(ev.target.id==="fixq"){ev.preventDefault();var b=document.querySelector("#fixs button");if(b)b.click()}
   if(ev.target.id==="spname"){ev.preventDefault();document.querySelector('[data-act="savespread"]').click()}
-  if(ev.target.id==="othern")ev.target.blur();
+  if(/^(othern|find|mins)$/.test(ev.target.id))ev.target.blur();
 });
 var ACT={
   setup:function(){S.setupOpen=true;paintChrome();window.scrollTo(0,0)},
@@ -600,6 +709,7 @@ var ACT={
   tojournal:function(){location.hash="#journal"},totoday:function(){location.hash="#today"},library:function(){location.hash="#library"},
   more:function(){S.shown+=40;render()},
   no:function(){S.confirm=null;render()},
+  mins:function(b,v){S.mins=+v;render()},medstart:medStart,
   /* before the draw */
   count:function(b,v){S.draft.other=false;setN(S.draft,+v);keepDraft();render()},
   other:function(){S.draft.other=true;keepDraft();render();$("othern").focus();$("othern").select()},
@@ -664,7 +774,7 @@ window.addEventListener("hashchange",function(){S.fix=null;S.confirm=null;render
 window.addEventListener("resize",function(){Array.prototype.forEach.call(document.querySelectorAll("#view textarea"),grow)});
 
 /* ---------- boot ---------- */
-S.draft=store("draft");S.edit=store("edit");S.note=store("note")||{};
+S.draft=store("draft");S.edit=store("edit");S.note=store("note")||{};S.mins=store("mins")||10;
 // Places not yet set are only a suggestion, so a new day starts from the latest spread again.
 if(S.draft&&S.draft.stage==="set"&&!S.draft.text&&!S.draft.thoughts&&!changed(S.draft))S.draft=null;
 cacheGet().then(function(c){
@@ -673,7 +783,7 @@ cacheGet().then(function(c){
 });
 window.addEventListener("online",function(){sync(false)});
 document.addEventListener("visibilitychange",function(){
-  if(document.hidden)return;if(typing())paintChrome();else render();
+  if(document.hidden)return;if(S.med){medPaint();if(!S.med.done){medLight();wake(true)}}if(typing())paintChrome();else render();
   if(!S.loadedAt||Date.now()-S.loadedAt>120000||queue().length)sync(false);
 });
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
@@ -690,7 +800,9 @@ async function savePics(){
 window.addEventListener("load",function(){setTimeout(savePics,3000)});
 
 /* ---------- app updates ---------- */
-var APP_VERSION="2026-12-28a",SWREG=null;
+var APP_VERSION="2027-01-02a",SWREG=null,waiting=false,reloading=false;
+// An update waits while someone is typing, dictating or meditating, then loads when they finish or leave.
+function reload(){if(reloading)return;if(S.med||(typing()&&!document.hidden)){waiting=true;return}reloading=true;location.reload()}
 function paintVersion(msg){$("ver").innerHTML='Version '+APP_VERSION+'<br><button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button> <button type="button" data-act="setup">Connection</button>'}
 paintVersion();
 function checkForUpdate(manual){
@@ -703,9 +815,7 @@ function checkForUpdate(manual){
   }).catch(function(){if(manual)paintVersion("Could not check")});
 }
 if("serviceWorker" in navigator){
-  var reloading=false,had=!!navigator.serviceWorker.controller,waiting=false;
-  // An update waits while someone is typing or dictating, then loads when they leave the field's page.
-  function reload(){if(reloading)return;if(typing()&&!document.hidden){waiting=true;return}reloading=true;location.reload()}
+  var had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange",function(){if(!had){had=true;return}reload()});
   window.addEventListener("load",function(){navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(function(r){SWREG=r;r.update().catch(function(){})}).catch(function(){})});
   document.addEventListener("visibilitychange",function(){if(document.hidden){if(waiting)reload()}else checkForUpdate(false)});

@@ -28,6 +28,7 @@ async function open(o={}){
   await pg.clock.install({time:new Date("2027-01-05T07:40:00-08:00")});await pg.clock.resume();
   await ctx.route("https://script.google.com/**",async rt=>{net.calls++;if(!net.on)return rt.abort();if(net.delay)await new Promise(r=>setTimeout(r,net.delay));const b=rt.request().postData(),out=sh.post(b);if(net.loseReply&&/"a":"put"/.test(b)){net.loseReply--;return rt.abort()}await rt.fulfill({status:200,contentType:"application/json",body:out,headers:{"access-control-allow-origin":"*"}})});
   if(!o.bare)await pg.addInitScript(k=>{if(!localStorage.getItem("td.backend"))localStorage.setItem("td.backend",JSON.stringify({url:"https://script.google.com/macros/s/x/exec",key:k}))},KEY);
+  if(o.init)await pg.addInitScript(o.init);
   await pg.goto(base);await pg.waitForSelector("#view .card, #view .empty:not(:text('Loading'))");
   const a=n=>pg.locator(`#view [data-act="${n}"]`);
   const t={pg,sh,net,errs,ctx,a,
@@ -140,6 +141,47 @@ test("five-card cross and other counts, dark mode",async()=>{
   await t.a("another").click();await t.shot("13-dark-before");await t.a("other").click();await t.pg.fill("#othern","4");await t.pg.keyboard.press("Enter");await t.pg.waitForSelector("#mean3");
   for(let i=0;i<4;i++)await t.pg.fill("#mean"+i,"W"+i);await t.reading("star, moon, sun, world");await t.synced();assert.strictEqual(t.sh.rows("Readings")[1][4],"4");
   await t.pg.click('nav [data-tab="journal"]');await t.shot("14-dark-journal");await t.done();
+});
+test("search finds cards, spreads and words, and keeps its place",async()=>{
+  const t=await open();await t.synced();const go=async(c,w)=>{await t.reading(c,w);await t.synced()};
+  await go("star, seven of swords, sun reversed","Starting again. The rain won’t stop, said the gardener");await t.a("another").click();
+  await go("moon, world, tower","The seven of swords is on my mind, and\nthe star too");await t.a("another").click();await go("hermit, moon, fool","Plain day");
+  await t.pg.click('nav [data-tab="journal"]');
+  const heads=()=>t.pg.$$eval("#found .month",e=>e.map(x=>x.textContent)),count=()=>t.pg.locator("#found a.entry").count(),q=v=>t.pg.fill("#find",v);
+  assert.strictEqual(await count(),3);
+  await q("star");assert.deepStrictEqual(await heads(),["Drawn in 1 reading","Mentioned in 1 more"]);await t.shot("15-search");await t.flat();
+  await q("7 of swords");assert.deepStrictEqual(await heads(),["Drawn in 1 reading","Mentioned in 1 more"]);assert.strictEqual(await t.pg.textContent("#found mark"),"seven of swords");
+  await q("moon");assert.deepStrictEqual(await heads(),["Drawn in 2 readings"]);await q("moon, tower");assert.deepStrictEqual(await heads(),["Drawn in 1 reading"]);
+  await q("sun reversed");assert.deepStrictEqual(await heads(),["Drawn in 1 reading"]);await q("moon reversed");assert.strictEqual(await count(),0);
+  await q("won't gard");assert.deepStrictEqual(await heads(),["1 reading"]);await q("swords");assert.strictEqual(await count(),2);await q("obstacle");assert.strictEqual(await count(),0);
+  await q("past pres");assert.strictEqual(await count(),3);await q("zebra <b>");assert.match(await t.pg.textContent("#found"),/Nothing found for “zebra <b>”/);
+  await q("rain");await t.pg.click("a.entry");await t.pg.waitForSelector(".said");await t.pg.click('#view [data-act="tojournal"]');assert.strictEqual(await t.pg.inputValue("#find"),"rain");assert.strictEqual(await count(),1);
+  await q("");assert.strictEqual(await count(),3);await t.done();
+});
+test("meditation: bells at both ends, dims, stays awake, remembers the length",async()=>{
+  const t=await open({init:()=>{
+    window.strikes=[];const s=OscillatorNode.prototype.start,e=OscillatorNode.prototype.stop;
+    OscillatorNode.prototype.start=function(at){if(this.frequency.value===264)strikes.push(this.r={in:at-this.context.currentTime,cut:false});return s.call(this,at)};
+    OscillatorNode.prototype.stop=function(at){if(at===undefined&&this.r)this.r.cut=true;return e.call(this,at)};
+    window.locks={on:0,asked:0};Object.defineProperty(navigator,"wakeLock",{value:{request:async()=>{locks.on++;locks.asked++;return {release:async()=>{locks.on--}}}}});
+  }});
+  const near=(x,y)=>assert(Math.abs(x-y)<1,x+" is not about "+y),strikes=()=>t.pg.evaluate(()=>strikes),locks=()=>t.pg.evaluate(()=>locks.on);
+  await t.synced();await t.pg.click('nav [data-tab="meditate"]');await t.shot("16-meditate");await t.flat();
+  await t.pg.fill("#mins","7");assert.strictEqual(await t.pg.locator('[data-act="mins"][aria-pressed=true]').count(),0);await t.a("medstart").click();
+  assert.match(await t.pg.textContent("#medclock"),/^(7:00|6:59)$/);let s=await strikes();assert.strictEqual(s.length,2);near(s[0].in,0);near(s[1].in,420);assert.strictEqual(await locks(),1);await t.shot("17-running");
+  await t.pg.clock.runFor(6000);await t.pg.waitForSelector("#med.dim");await t.pg.waitForTimeout(1300);await t.shot("18-dim");
+  await t.pg.click("#medend");assert(await t.pg.isVisible("#med"),"the first tap only lights the page");await t.pg.click("#medend");await t.pg.waitForSelector("#med",{state:"hidden"});
+  assert((await strikes()).every(x=>x.cut),"ending early leaves no bell behind");assert.strictEqual(await locks(),0);assert.strictEqual(await t.pg.evaluate(()=>location.hash),"#meditate");
+  await t.pg.reload();await t.pg.waitForSelector("#mins");assert.strictEqual(await t.pg.inputValue("#mins"),"7");
+  await t.a("mins").filter({hasText:"5"}).first().click();await t.a("medstart").click();await t.pg.clock.fastForward(301000);
+  await t.pg.waitForFunction(()=>document.getElementById("medmsg").textContent==="Your time is up.");await t.pg.waitForFunction(()=>strikes.length===3);
+  s=await strikes();assert(s[1].cut&&!s[2].cut);near(s[2].in,0);assert.strictEqual(await locks(),0);await t.shot("19-over");
+  await t.pg.goBack();await t.pg.waitForSelector("#med",{state:"hidden"});await t.pg.fill("#mins","7");await t.pg.fill("#mins","");await t.a("medstart").click();assert.match(await t.pg.textContent("#toast"),/how many minutes/);await t.done();
+});
+test("the last sync time stays on the page",async()=>{
+  const t=await open();await t.synced();assert.strictEqual(await t.pg.textContent("#synced"),"Synced 7:40 am");
+  t.net.on=false;await t.reading("star, moon, sun");await t.pg.waitForSelector(".banner.err");assert.strictEqual(await t.pg.textContent("#synced"),"Not all uploaded");
+  t.net.on=true;await t.pg.click("#refresh");await t.synced();assert.match(await t.pg.textContent("#synced"),/^Synced 7:4\d am$/);await t.done();
 });
 test("opens with no connection at all after the first visit, pictures included",async()=>{
   const t=await open({sw:true});await t.synced();

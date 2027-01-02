@@ -3,7 +3,7 @@
 // Requests skip the browser's HTTP cache (GitHub Pages caches files for 10 minutes).
 // Card pictures never change, so they are cache-first in a cache of their own that
 // outlives version bumps. A new deck goes in a new folder, not over the old files.
-const CACHE = 'td-v1';
+const CACHE = 'td-v2';
 const PICS = 'td-img';
 const SHELL = ['./', './index.html', './cards.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
